@@ -1,11 +1,27 @@
-import 'dart:developer';
-
+import 'dart:convert'; // Bach t-khdem jsonEncode w jsonDecode
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 
 class Task {
   String name;
   bool isDone;
   Task({required this.name, this.isDone = false});
+
+  // 1. Kat-rdd l-Task l-Map (JSON)
+  Map<String, dynamic> toMap() {
+    return {
+      'name': name,
+      'isDone': isDone,
+    };
+  }
+
+  // 2. Kat-rdd l-Map (JSON) l-Object Task
+  factory Task.fromMap(Map<String, dynamic> map) {
+    return Task(
+      name: map['name'],
+      isDone: map['isDone'],
+    );
+  }
 }
 
 class MyHomePage extends StatefulWidget {
@@ -19,22 +35,53 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   bool isLight = true;
-  List<Task> myTasks = [
-    Task(name: 'Learn Flutter'),
-    Task(name: 'Buy Coffee'),
-    Task(name: 'Run 5km'),
-    Task(name: 'Study English'),
-  ];
+  List<Task> myTasks = [];
+
+  // ------------
+
+  Future<void> saveTasks() async {
+    final prefs = await SharedPreferences.getInstance();
+    // Kan-rddo l-list kamla Map, w mn be3d String (JSON)
+    String encodedData = jsonEncode(
+      myTasks.map((task) => task.toMap()).toList(),
+    );
+    await prefs.setString('my_tasks_key', encodedData);
+  }
+
+  Future<void> loadTasks() async {
+    final prefs = await SharedPreferences.getInstance();
+    String? savedData = prefs.getString('my_tasks_key');
+
+    if (savedData != null) {
+      // Kan-rj3o String l-List d l-Maps
+      Iterable decodedData = jsonDecode(savedData);
+      setState(() {
+        // Kan-rddo kol Map l-Object Task nichan
+        myTasks = decodedData.map((task) => Task.fromMap(task)).toList();
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    loadTasks(); // Kat-jbed d-data f l-bedya
+  }
+  //--------------
 
   final _taskController = TextEditingController();
 
   void _toggleTask(int index) {
-    setState(() => myTasks[index].isDone = !myTasks[index].isDone);
+    setState(() {
+      myTasks[index].isDone = !myTasks[index].isDone;
+      saveTasks();
+    });
   }
 
   void _removeTask(int index) {
     setState(() {
       myTasks.removeAt(index);
+      saveTasks();
     });
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -105,7 +152,12 @@ class _MyHomePageState extends State<MyHomePage> {
         actions: [
           PopupMenuButton<String>(
             onSelected: (val) {
-              val == 'all' ? setState(() => myTasks.clear()) : null;
+              val == 'all'
+                  ? setState(() {
+                      myTasks.clear();
+                      saveTasks();
+                    })
+                  : null;
               if (val == 'change Mode') {
                 widget.changeMode();
                 isLight = !isLight;
@@ -196,8 +248,10 @@ class _MyHomePageState extends State<MyHomePage> {
                 primary: Theme.of(context).primaryColor),
             onPressed: () {
               if (_taskController.text.trim().isNotEmpty) {
-                setState(
-                    () => myTasks.add(Task(name: _taskController.text.trim())));
+                setState(() {
+                  myTasks.add(Task(name: _taskController.text.trim()));
+                  saveTasks();
+                });
                 _taskController.clear();
                 Navigator.pop(context);
               }
